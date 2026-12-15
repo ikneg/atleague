@@ -1,4 +1,3 @@
-import {canCompare} from '../../../lib/comparison'
 import {descriptions,formatScore,methods,needsBaseline} from '../../../lib/scoring'
 import Comparison from './comparison'
 import {appOrigin,accountPath} from '../../../lib/account'
@@ -22,10 +21,8 @@ export default async function LeaguePage({params,searchParams}:{params:Promise<{
  if(!detail) notFound()
  const {league:l,data,state}=detail
  const method=l.scoring??'average'
- const admin=!!data&&!!me&&canCompare(checked(await db().from('profiles').select('atcoder_username,atcoder_verified_at').eq('auth_user_id',me.id).maybeSingle()))
- const tabs:Record<string,string>={ranking:'順位表',trend:'順位推移',scores:'成績一覧',rules:'ルール',history:'履歴'}
+ const tabs:Record<string,string>={ranking:'順位表',trend:'順位推移',scores:'成績一覧',rules:'ルール',history:'履歴',compare:'集計比較'}
  if(detail.is_owner) tabs.manage='管理'
- if(admin) tabs.compare='集計比較'
  const tab=q.tab&&Object.hasOwn(tabs,q.tab)?q.tab:'ranking'
  const destination='/league/'+id+(invite?'?invite='+invite:'')
  const open=state==='upcoming'||state==='running'
@@ -57,7 +54,7 @@ export default async function LeaguePage({params,searchParams}:{params:Promise<{
    <form action={leagueAction}>{hidden('withdraw')}<button>棄権を確定する</button></form>
  </details>}
  {!data?<p>順位表・成績・履歴は参加後に閲覧できます。</p>:<>
- <div className="tabs">{Object.entries(tabs).map(([key,label])=><Link key={key} aria-current={tab===key?'page':undefined} href={'?tab='+key+(invite?'&invite='+invite:'')}>{label}</Link>)}</div>
+ <div className="tabs">{Object.entries(tabs).map(([key,label])=><Link key={key} prefetch={key==='compare'?false:undefined} aria-current={tab===key?'page':undefined} href={'?tab='+key+(invite?'&invite='+invite:'')}>{label}</Link>)}</div>
  {tab==='ranking'&&(!rows.length?<p>参加者はまだいません。</p>:<div className="scroll"><table><thead><tr><th>順位</th><th>AtCoderユーザー</th><th>{methods[method]}</th>{needsBaseline(method)&&<th>開始時レート</th>}{method==='growth'&&<th>上位％の推移</th>}<th>参加回数 / 必要回数</th><th>参加状態</th>{data.contests.map(c=><th key={c.contest_slug}><a title={c.contest_name} href={'https://atcoder.jp/contests/'+c.contest_slug}>{c.contest_slug.toUpperCase()}</a></th>)}</tr></thead><tbody>{rows.map(r=>{
  const archived=final.get(r.user_id)
  const rank=archived?archived.final_rank:r.rank
@@ -70,7 +67,7 @@ export default async function LeaguePage({params,searchParams}:{params:Promise<{
  {method==='growth'&&<td>{r.startPercent===null?'—':r.startPercent.toFixed(2)+'% → '+r.endPercent!.toFixed(2)+'%'}</td>}
  <td>{archived?.contest_count??r.count}/{l.min_contest_count}</td><td>{status}</td>{data.contests.map(c=>{const score=r.scores.get(c.contest_slug)?.performance??null;return <td key={c.contest_slug} style={{color:color(score)}}>{score??'—'}</td>})}</tr>
  })}</tbody></table></div>)}
- {admin&&tab==='compare'&&<Comparison detail={detail}/>}
+ {tab==='compare'&&<Comparison detail={detail}/>}
  {tab==='trend'&&<ChartLoader method={method} members={data.members} performances={data.performances} contests={data.contests} history={data.history} minimum={l.min_contest_count}/>}
  {tab==='scores'&&(!data.performances.length?<p>成績はまだありません。</p>:<div className="scroll"><table><thead><tr><th>ユーザー</th><th>コンテスト</th><th>パフォーマンス</th><th>コンテスト内順位</th><th>レート変動</th><th>開催開始（JST）</th></tr></thead><tbody>{data.performances.map(p=>{const m=members.get(p.user_id)!,c=contests.get(p.contest_slug)!;return <tr key={p.user_id+p.contest_slug}><td>{profileLink(m.username,m.rating)}</td><td><a href={'https://atcoder.jp/contests/'+c.contest_slug}>{c.contest_name}</a></td><td style={{color:color(p.performance)}}>{p.performance}</td><td>{p.contest_rank}</td><td>{p.old_rating} → {p.new_rating}</td><td>{jst(c.start_at)}</td></tr>})}</tbody></table></div>)}
  {tab==='rules'&&<><h2>競技ルール</h2>{rules}</>}

@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest'
-import {canCompare,withRatings} from '../lib/comparison'
+import {withRatings} from '../lib/comparison'
 import {rankings,type Member,type Contest,type Performance} from '../lib/model'
 import {methodKeys,type Method} from '../lib/scoring'
 import {ratingTimeline} from '../supabase/functions/_shared/ratings'
@@ -49,11 +49,5 @@ describe('方式別の集計',()=>{
     const first=timeline[0].at
     expect(withRatings(members[0],[...timeline,{at:'2027-01-01',rating:5000}],first,'2026-01-01'))
       .toMatchObject({start_rating:1130,changes:[]})
-  })
-  it('本人確認済みのgenki_jsだけが比較できる',()=>{
-    expect(canCompare(null)).toBe(false)
-    expect(canCompare({atcoder_username:'genki_js',atcoder_verified_at:null})).toBe(false)
-    expect(canCompare({atcoder_username:'genkiXjs',atcoder_verified_at:'2026-01-01'})).toBe(false)
-    expect(canCompare({atcoder_username:'genki_js',atcoder_verified_at:'2026-01-01'})).toBe(true)
   })
 })
