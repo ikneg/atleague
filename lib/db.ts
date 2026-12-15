@@ -1,4 +1,5 @@
 import 'server-only'
+import { cache } from 'react'
 import { createServerClient } from '@supabase/ssr'
 import { createClient } from '@supabase/supabase-js'
 import { cookies } from 'next/headers'
@@ -12,9 +13,9 @@ export async function auth() {
 export function db() {
   return createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!,process.env.SUPABASE_SERVICE_ROLE_KEY!,{auth:{persistSession:false}})
 }
-export async function user() {
+export const user = cache(async function user() {
   return (await (await auth()).auth.getUser()).data.user
-}
+})
 export function checked<T>(result:{data:T;error:unknown}) {
   if (result.error) throw Error('データベースに接続できませんでした')
   return result.data

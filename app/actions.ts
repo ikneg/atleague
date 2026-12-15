@@ -1,4 +1,5 @@
 'use server'
+import {accountPath,leagueDestination} from '../lib/account'
 import { randomBytes, createHash } from 'node:crypto'
 import { redirect } from 'next/navigation'
 import { cookies } from 'next/headers'
@@ -17,17 +18,29 @@ const message = (path:string, msg:string) => redirect(path+(path.includes('?')?'
 export async function accountAction(form:FormData) {
   const supabase = await auth()
   const mode = val(form,'mode'), email=val(form,'email'), password=val(form,'password')
+  const next=leagueDestination(val(form,'next'))
+  const login=accountPath(next)
   switch(mode) {
     case 'signup':
-      if (password.length<8) message('/account','パスワードは8文字以上にしてください')
-      if ((await supabase.auth.signUp({email,password,options:{emailRedirectTo:origin()+'/auth/callback'}})).error)
-        message('/account','登録できませんでした')
-      message('/account','確認メールをご確認ください')
+    case 'reset': {
+      const signup=mode==='signup'
+      const path=accountPath(next,mode)
+      if (signup && password.length<8) message(path,'パスワードは8文字以上にしてください')
+      const {error}=signup
+        ? await supabase.auth.signUp({email,password,options:{emailRedirectTo:origin()+'/auth/callback'}})
+        : await supabase.auth.resetPasswordForEmail(email,{redirectTo:origin()+'/auth/callback?recovery=1'})
+      if (error?.status===429 || error?.code==='over_email_send_rate_limit') {
+        message(path,'メール送信の上限に達しました。受信箱と迷惑メールを確認し、届いていない場合は時間をおいてお試しください。')
+      }
+      if (error) message(path,signup?'登録できませんでした。入力内容を確認して、もう一度お試しください。':'再設定メールを送信できませんでした。時間をおいてお試しください。')
+      if (signup) {
+        const jar=await cookies()
+        jar.set('atl-after-signup',next,{path:'/auth/callback',httpOnly:true,sameSite:'lax',
+          secure:process.env.NODE_ENV==='production',maxAge:next?3600:0})
+      }
+      redirect(accountPath(next,signup?'confirm':'reset-sent'))
       break
-    case 'reset':
-      await supabase.auth.resetPasswordForEmail(email,{redirectTo:origin()+'/auth/callback?recovery=1'})
-      message('/account','メールをご確認ください')
-      break
+    }
     case 'password':
       if (!(await user()) || password.length<8 || (await supabase.auth.updateUser({password})).error)
         message('/account?recovery=1','パスワードを更新できませんでした')
@@ -36,56 +49,64 @@ export async function accountAction(form:FormData) {
     case 'logout':
       await supabase.auth.signOut()
       redirect('/')
-    case 'login':
-      if ((await supabase.auth.signInWithPassword({email,password})).error) message('/account','ログインできませんでした')
-      redirect('/account')
+    case 'login': {
+      const {error}=await supabase.auth.signInWithPassword({email,password})
+      if (error?.code==='email_not_confirmed') message(login,'確認メールのリンクを開いて登録を完了してください。')
+      if (error) message(login,'ログインできませんでした。メールアドレスとパスワードを確認してください。')
+      redirect(login)
+    }
     default: message('/account','操作を確認してください')
   }
 }
 
 export async function issue(form:FormData) {
+  const next=leagueDestination(val(form,'next'))
+  const path=accountPath(next)
   const me=await user()
-  if (!me) redirect('/account')
+  if (!me) redirect(path)
   const username=val(form,'username').trim()
-  if (!validUsername(username)) message('/account','AtCoder IDをご確認ください')
+  if (!validUsername(username)) message(path,'AtCoder IDをご確認ください')
   const code='AtLeague-'+randomBytes(24).toString('base64url')
   const result=await db().rpc('issue_verification',{uid:me.id,username,code})
-  if (result.error) message('/account','認証コードを発行できませんでした。時間をおいてお試しください')
-  if (!result.data) message('/account','前回の発行から1分以上空けてお試しください')
+  if (result.error) message(path,'認証コードを発行できませんでした。時間をおいてお試しください')
+  if (!result.data) message(path,'前回の発行から1分以上空けてお試しください')
   ;(await cookies()).set('atl-proof',code,{httpOnly:true,secure:process.env.NODE_ENV==='production',sameSite:'lax',path:'/account',maxAge:1800})
-  redirect('/account')
+  redirect(path)
 }
 
-export async function verify() {
+export async function verify(form:FormData) {
+  const next=leagueDestination(val(form,'next'))
+  const path=accountPath(next)
   const me=await user()
-  if (!me) redirect('/account')
+  if (!me) redirect(path)
   const jar=await cookies()
   const code=jar.get('atl-proof')?.value
-  if (!code) message('/account','認証コードを発行してください')
+  if (!code) message(path,'認証コードを発行してください')
   const result=await db().rpc('claim_verification',{uid:me.id})
   const pending=result.data?.[0]
-  if (result.error) message('/account','本人確認を開始できませんでした。時間をおいてお試しください')
-  if (!pending || pending.token_hash!==hex(code!)) message('/account','コードの期限と前回の確認時刻をご確認ください')
+  if (result.error) message(path,'本人確認を開始できませんでした。時間をおいてお試しください')
+  if (!pending || pending.token_hash!==hex(code!)) message(path,'コードの期限と前回の確認時刻をご確認ください')
   const info=await profile(pending.atcoder_username).catch(()=>null)
-  if (!info) message('/account','AtCoderのプロフィールを取得できませんでした。IDを確認し、時間をおいてお試しください')
-  if (!info!.affiliation.split(/\s+/).includes(code!)) message('/account','所属欄で認証コードを確認できませんでした')
+  if (!info) message(path,'AtCoderのプロフィールを取得できませんでした。IDを確認し、時間をおいてお試しください')
+  if (!info!.affiliation.split(/\s+/).includes(code!)) message(path,'所属欄で認証コードを確認できませんでした')
   const linked=await db().rpc('complete_verification',{uid:me.id,token_id:pending.id,proof_hash:hex(code!),username:info!.username,rating:info!.rating})
-  if (linked.error?.message==='already_linked') message('/account','このAtCoder IDはすでに連携されています')
+  if (linked.error?.message==='already_linked') message(path,'このAtCoder IDはすでに連携されています')
   if (linked.error) {
     const {code: errorCode, message: detail}=linked.error
     console.error('complete_verification failed', {code:errorCode})
     if (errorCode==='23514' && detail.includes('profiles_atcoder_username_check')) {
-      message('/account','現在のデータベース設定ではこのAtCoder IDを保存できません（23514）')
+      message(path,'現在のデータベース設定ではこのAtCoder IDを保存できません（23514）')
     }
     if (errorCode==='23505' && detail.includes('profiles_auth_user_id_key')) {
-      message('/account','このアカウントにはAtCoder IDがすでに連携されています')
+      message(path,'このアカウントにはAtCoder IDがすでに連携されています')
     }
     const reference=/^[A-Z0-9]{5,8}$/.test(errorCode)?'（'+errorCode+'）':''
-    message('/account','連携を保存できませんでした'+reference)
+    message(path,'連携を保存できませんでした'+reference)
   }
-  if (!linked.data) message('/account','認証コードの有効期限をご確認ください')
+  if (!linked.data) message(path,'認証コードの有効期限をご確認ください')
   jar.set('atl-proof','',{path:'/account',maxAge:0})
-  message('/account','AtCoderアカウントを連携しました')
+  if (next) redirect(next)
+  message(path,'AtCoderアカウントを連携しました')
 }
 
 async function cacheParticipantPerformances(client:ReturnType<typeof db>, leagueId:string, username:string) {
@@ -156,7 +177,10 @@ export async function leagueAction(form:FormData) {
   const op=val(form,'op'), lid=val(form,'id'), supplied=val(form,'invite')
   if (op!=='create'&&!uuid.test(lid)) redirect('/leagues')
   if (op==='sync') return syncLeaguePerformances(db(),me.id,lid)
-  const path=op==='create'?'/leagues/new':'/league/'+lid+(tokenShape.test(supplied)?'?invite='+supplied:'')
+  const params=new URLSearchParams()
+  if (['edit','add','remove','invite','delete'].includes(op)) params.set('tab','manage')
+  if (tokenShape.test(supplied)) params.set('invite',supplied)
+  const path=op==='create'?'/leagues/new':'/league/'+lid+(params.size?'?'+params:'')
   const token=op==='invite'?randomBytes(32).toString('base64url'):tokenShape.test(supplied)?supplied:null
   const payload={
     name:val(form,'name'),description:val(form,'description'),visibility:val(form,'visibility'),
@@ -182,7 +206,7 @@ export async function leagueAction(form:FormData) {
       if (!detail?.is_owner || !['running','upcoming'].includes(detail.state)) message(path,'主催者のみ競技者を追加できます')
     }
     const {data:p}=await client.from('profiles').select('atcoder_username').eq('auth_user_id',me.id).maybeSingle()
-    if (!p) message(path,'先にAtCoderの本人確認を行ってください')
+    if (!p) redirect(accountPath(path))
     if (!(await client.rpc('reserve_join',{uid:me.id})).data) message(path,'少し待ってから参加をお試しください')
     const username=op==='add'?val(form,'username').trim():p!.atcoder_username
     const info=await profile(username).catch(()=>null)

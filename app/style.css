@@ -31,3 +31,45 @@ tbody tr:nth-child(even) { background:#f7f9fa; }
 .notice { border-left:3px solid #075eae; background:#edf4fb; padding:8px; }
 .description { white-space:pre-wrap; }
 fieldset label { display:inline-flex; align-items:center; margin-right:12px; }
+
+.hint { color:#535b64; font-size:14px; }
+.steps { list-style:decimal; padding-left:1.6em; margin:10px 0; }
+.steps li { margin:4px 0; }
+.notice code { user-select:all; }
+summary { cursor:pointer; color:#075eae; }
+button:disabled { opacity:.65; cursor:wait; }
+:focus-visible { outline:2px solid #075eae; outline-offset:3px; }
+nav a:focus-visible { outline-color:white; }
+.tabs a { padding:4px 0; }
+.fields label,.stack label,.stack .fields { min-width:0; }
+h1 { overflow-wrap:anywhere; }
+@media (max-width:600px) {
+  nav { gap:12px; }
+  .fields label { width:100%; }
+  input:not([type=checkbox]),textarea,select { font-size:16px; min-width:0; }
+  .tabs { gap:8px 14px; }
+  .scroll th:first-child,.scroll td:first-child { position:sticky; left:0; }
+  .scroll td:first-child { background:white; }
+  .scroll tr:nth-child(even) td:first-child { background:#f7f9fa; }
+  .scroll td:first-child { max-width:42vw; white-space:normal; overflow-wrap:anywhere; }
+}
+
+.account-links { margin-left:auto; display:flex; align-items:center; gap:18px; }
+nav a { padding-block:9px; }
+.register-link { border:1px solid #c3cbd4; border-radius:3px; padding:4px 10px; }
+.register-link:hover { background:#fff; color:#153b60; text-decoration:none; }
+.access { max-width:440px; }
+.access .stack { gap:14px; margin-block:16px; }
+.access input,.access button { width:100%; min-height:42px; }
+.access .switch-mode { margin-top:20px; border-top:1px solid #d8dee4; padding-top:14px; }
+.access a,.hint a { text-decoration:underline; text-underline-offset:3px; }
+@media (max-width:420px) {
+  nav { padding-inline:10px; gap:10px; font-size:14px; }
+  nav .brand { font-size:18px; }
+  .account-links { gap:10px; }
+  .register-link { padding-inline:6px; }
+}
+@media (max-width:350px) {
+  nav { gap:6px; padding-inline:8px; font-size:13px; }
+  .account-links { gap:8px; }
+}
