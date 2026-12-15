@@ -1,5 +1,5 @@
 'use server'
-import {accountPath,leagueDestination} from '../lib/account'
+import {appOrigin,accountPath,leagueDestination} from '../lib/account'
 import { randomBytes, createHash } from 'node:crypto'
 import { redirect } from 'next/navigation'
 import { cookies } from 'next/headers'
@@ -12,7 +12,6 @@ const val = (data:FormData,key:string) => String(data.get(key)??'')
 const hex = (value:string) => createHash('sha256').update(value).digest('hex')
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const tokenShape = /^[A-Za-z0-9_-]{43}$/
-const origin = () => new URL(process.env.NEXT_PUBLIC_APP_URL!).origin
 const message = (path:string, msg:string) => redirect(path+(path.includes('?')?'&':'?')+'message='+encodeURIComponent(msg))
 
 export async function googleLogin(form:FormData) {
@@ -20,7 +19,7 @@ export async function googleLogin(form:FormData) {
   const supabase=await auth()
   const {data,error}=await supabase.auth.signInWithOAuth({
     provider:'google',
-    options:{redirectTo:origin()+'/auth/callback',skipBrowserRedirect:true}
+    options:{redirectTo:appOrigin()+'/auth/callback',skipBrowserRedirect:true}
   })
   if (error || !data.url) return message(accountPath(next),'Googleログインを開始できませんでした。もう一度お試しください。')
   const jar=await cookies()
