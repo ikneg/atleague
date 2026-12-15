@@ -1,4 +1,5 @@
 import 'server-only'
+import {verificationState} from './verification'
 import { cache } from 'react'
 import { createServerClient } from '@supabase/ssr'
 import { createClient } from '@supabase/supabase-js'
@@ -19,4 +20,11 @@ export const user = cache(async function user() {
 export function checked<T>(result:{data:T;error:unknown}) {
   if (result.error) throw Error('データベースに接続できませんでした')
   return result.data
+}
+
+export async function pendingVerification(uid:string,code:string) {
+  const token=checked(await db().from('verification_tokens')
+    .select('atcoder_username,token_hash,expires_at,last_attempt_at')
+    .eq('user_id',uid).is('consumed_at',null).maybeSingle())
+  return verificationState(token,code)
 }

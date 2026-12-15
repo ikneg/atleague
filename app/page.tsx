@@ -14,7 +14,7 @@ export default async function Home() {
   const [me,running,upcoming]=await Promise.all([user(),list('running'),list('upcoming')])
   return <>
     <h1>AtLeague</h1>
-    <p>AtCoderのコンテストに参加し、期間中の平均パフォーマンスを競うリーグです。</p>
+    <p>AtCoderのコンテストに参加し、平均Perfや成長倍率など、選んだルールで競うリーグです。</p>
     <div className="fields">
       <Link className="button primary" href="/leagues">公開リーグを探す</Link>
       <Link className="button" href="/leagues/new">リーグを作成</Link>

@@ -1,15 +1,17 @@
 'use server'
 import {appOrigin,accountPath,leagueDestination} from '../lib/account'
-import { randomBytes, createHash } from 'node:crypto'
+import { randomBytes } from 'node:crypto'
 import { redirect } from 'next/navigation'
 import { cookies } from 'next/headers'
-import { auth, checked, db, user } from '../lib/db'
+import { auth, checked, db, user, pendingVerification } from '../lib/db'
+import { proofHash } from '../lib/verification'
 import { profile } from '../lib/profile'
+import {ratingTimeline} from '../supabase/functions/_shared/ratings'
+import { methods,needsBaseline } from '../lib/scoring'
 import type { Detail } from '../lib/model'
 import { atcoder, history, pause, userPath, validUsername } from '../supabase/functions/_shared/atcoder'
 
 const val = (data:FormData,key:string) => String(data.get(key)??'')
-const hex = (value:string) => createHash('sha256').update(value).digest('hex')
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const tokenShape = /^[A-Za-z0-9_-]{43}$/
 const message = (path:string, msg:string) => redirect(path+(path.includes('?')?'&':'?')+'message='+encodeURIComponent(msg))
@@ -58,15 +60,19 @@ export async function verify(form:FormData) {
   if (!me) redirect(path)
   const jar=await cookies()
   const code=jar.get('atl-proof')?.value
-  if (!code) message(path,'認証コードを発行してください')
+  if (!code) return message(path,'認証コードが見つかりません。新しいコードを発行してください。')
   const result=await db().rpc('claim_verification',{uid:me.id})
   const pending=result.data?.[0]
   if (result.error) message(path,'本人確認を開始できませんでした。時間をおいてお試しください')
-  if (!pending || pending.token_hash!==hex(code!)) message(path,'コードの期限と前回の確認時刻をご確認ください')
+  if (!pending || pending.token_hash!==proofHash(code)) {
+    const current=await pendingVerification(me.id,code)
+    if (current) return message(path,'本人確認は30秒に1回できます。ボタンが有効になったらもう一度押してください。')
+    return message(path,'このコードは期限切れか、再発行により無効になりました。新しいコードを発行してください。')
+  }
   const info=await profile(pending.atcoder_username).catch(()=>null)
   if (!info) message(path,'AtCoderのプロフィールを取得できませんでした。IDを確認し、時間をおいてお試しください')
-  if (!info!.affiliation.split(/\s+/).includes(code!)) message(path,'所属欄で認証コードを確認できませんでした')
-  const linked=await db().rpc('complete_verification',{uid:me.id,token_id:pending.id,proof_hash:hex(code!),username:info!.username,rating:info!.rating})
+  if (!info!.affiliation.split(/\s+/).includes(code)) message(path,'「所属」にコードが見つかりません。AtCoderでコードを貼り付けて保存し、もう一度本人確認を押してください。')
+  const linked=await db().rpc('complete_verification',{uid:me.id,token_id:pending.id,proof_hash:proofHash(code),username:info!.username,rating:info!.rating})
   if (linked.error?.message==='already_linked') message(path,'このAtCoder IDはすでに連携されています')
   if (linked.error) {
     const {code: errorCode, message: detail}=linked.error
@@ -80,7 +86,7 @@ export async function verify(form:FormData) {
     const reference=/^[A-Z0-9]{5,8}$/.test(errorCode)?'（'+errorCode+'）':''
     message(path,'連携を保存できませんでした'+reference)
   }
-  if (!linked.data) message(path,'認証コードの有効期限をご確認ください')
+  if (!linked.data) message(path,'このコードは無効です。新しいコードを発行してください。')
   jar.set('atl-proof','',{path:'/account',maxAge:0})
   if (next) redirect(next)
   message(path,'AtCoderアカウントを連携しました')
@@ -88,9 +94,10 @@ export async function verify(form:FormData) {
 
 async function cacheParticipantPerformances(client:ReturnType<typeof db>, leagueId:string, username:string) {
   // ILIKE resolves case differences with older profiles. Escape its wildcard characters.
+  const observed=new Date().toISOString()
   const exactName=username.replace(/[\\%_]/g,'\\$&')
   const [league, participant, raw] = await Promise.all([
-    client.from('leagues').select('start_at,end_at,types').eq('id',leagueId).single(),
+    client.from('leagues').select('start_at,end_at,types,scoring').eq('id',leagueId).single(),
     client.from('profiles').select('id,atcoder_username').ilike('atcoder_username',exactName).single(),
     atcoder(userPath(username)+'/history/json'),
   ])
@@ -101,7 +108,11 @@ async function cacheParticipantPerformances(client:ReturnType<typeof db>, league
   }
   const {start_at,end_at,types}=window
   const start=Date.parse(start_at)
-  const results=history(JSON.parse(raw)).filter(row=>row.is_rated && Date.parse(row.end_at)>start)
+  const rated=history(JSON.parse(raw)).filter(row=>row.is_rated)
+  if (needsBaseline(window.scoring)) {
+    checked(await client.rpc('cache_ratings',{uid:profile.id,timeline:ratingTimeline(rated),observed}))
+  }
+  const results=rated.filter(row=>Date.parse(row.end_at)>start)
   for (let offset=0;offset<results.length;offset+=100) {
     const batch=results.slice(offset,offset+100)
     const contests=checked(await client.from('contests').select('contest_slug')
@@ -136,7 +147,11 @@ async function syncLeaguePerformances(client:ReturnType<typeof db>, ownerId:stri
     const results=await Promise.allSettled(participants.slice(offset,offset+4).map(async participant=>{
       const observed=new Date().toISOString()
       const raw=await atcoder(userPath(participant.username)+'/history/json')
-      const entries=history(JSON.parse(raw)).filter(row=>row.is_rated && contests.has(row.contest_slug))
+      const rated=history(JSON.parse(raw)).filter(row=>row.is_rated)
+      if (needsBaseline(detail.league.scoring??'average')) {
+        checked(await client.rpc('cache_ratings',{uid:participant.user_id,timeline:ratingTimeline(rated),observed}))
+      }
+      const entries=rated.filter(row=>contests.has(row.contest_slug))
       if (entries.length) checked(await client.rpc('cache_performances',{uid:participant.user_id,entries,observed}))
     }))
     completed+=results.filter(result=>result.status==='fulfilled').length
@@ -163,13 +178,14 @@ export async function leagueAction(form:FormData) {
     name:val(form,'name'),description:val(form,'description'),visibility:val(form,'visibility'),
     start:val(form,'start')+'+09:00',end:val(form,'end')+'+09:00',
     minRating:val(form,'minRating')||null,maxRating:val(form,'maxRating')||null,minimum:val(form,'minimum'),capacity:val(form,'capacity'),
-    types:form.getAll('types'),password:val(form,'password'),token,target:val(form,'target'),reason:val(form,'reason')
+    scoring:val(form,'scoring')||'average',types:form.getAll('types'),password:val(form,'password'),token,target:val(form,'target'),reason:val(form,'reason')
   }
   if (op==='create'||op==='edit') {
     const start=Date.parse(payload.start), end=Date.parse(payload.end)
     if (!Number.isFinite(start) || !Number.isFinite(end)) message(path,'開始日時と終了日時を入力してください（日本時間）')
     if (end<=start) message(path,'終了日時は開始日時より後にしてください')
     if (payload.name.trim()==='') message(path,'リーグ名を入力してください')
+    if (!Object.hasOwn(methods,payload.scoring)) message(path,'集計方式を選択してください')
     if (payload.types.length===0) message(path,'対象コンテストを1つ以上選んでください')
     if (payload.minRating!==null && payload.maxRating!==null && Number(payload.minRating)>Number(payload.maxRating)) {
       message(path,'レート上限はレート下限以上にしてください')

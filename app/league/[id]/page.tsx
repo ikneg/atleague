@@ -1,3 +1,6 @@
+import {canCompare} from '../../../lib/comparison'
+import {descriptions,formatScore,methods,needsBaseline} from '../../../lib/scoring'
+import Comparison from './comparison'
 import {appOrigin,accountPath} from '../../../lib/account'
 import {userPath} from '../../../supabase/functions/_shared/atcoder'
 import Link from 'next/link'
@@ -18,13 +21,16 @@ export default async function LeaguePage({params,searchParams}:{params:Promise<{
  const detail=checked(await db().rpc('league_detail',{uid:me?.id??null,lid:id,token:invite})) as Detail|null
  if(!detail) notFound()
  const {league:l,data,state}=detail
+ const method=l.scoring??'average'
+ const admin=!!data&&!!me&&canCompare(checked(await db().from('profiles').select('atcoder_username,atcoder_verified_at').eq('auth_user_id',me.id).maybeSingle()))
  const tabs:Record<string,string>={ranking:'順位表',trend:'順位推移',scores:'成績一覧',rules:'ルール',history:'履歴'}
  if(detail.is_owner) tabs.manage='管理'
+ if(admin) tabs.compare='集計比較'
  const tab=q.tab&&Object.hasOwn(tabs,q.tab)?q.tab:'ranking'
  const destination='/league/'+id+(invite?'?invite='+invite:'')
  const open=state==='upcoming'||state==='running'
  const hidden=(op:string)=><><input type="hidden" name="id" value={id}/><input type="hidden" name="op" value={op}/><input type="hidden" name="invite" value={invite??''}/></>
- const rows=data&&tab==='ranking'?rankings(data.members,data.performances,data.contests,l.min_contest_count):[]
+ const rows=data&&tab==='ranking'?rankings(data.members,data.performances,data.contests,l.min_contest_count,method):[]
  const members=new Map(data?.members.map(m=>[m.user_id,m]))
  const contests=new Map(data?.contests.map(c=>[c.contest_slug,c]))
  const final=new Map(data?.ranks?.map(r=>[r.user_id,r]))
@@ -32,9 +38,14 @@ export default async function LeaguePage({params,searchParams}:{params:Promise<{
  const profileLink=(name:string,rating:number|null)=><a href={'https://atcoder.jp'+userPath(name)} style={{color:color(rating),textDecoration:'underline'}}>{name}</a>
  const rules=<>
    <p>対象 {l.types.join('・')} ／ 順位の集計に必要な参加回数 {l.min_contest_count}回 ／ レート条件 {l.min_rating??'下限なし'} ～ {l.max_rating??'上限なし'}</p>
-   <p>開催期間内に始まった対象コンテストのRated成績を集計します。平均パフォーマンスが高い順に並び、同点の場合は同順位です。</p>
+   <p>開催期間内に始まった対象コンテストのRated成績を集計します。同点の場合は同順位です。</p>
+   <p>{descriptions[method]}</p>
+   {needsBaseline(method)&&<p>開始時レートはリーグ開始までに終了した最後のRated成績から取得します。開始時にレートのない人は順位対象外です。</p>}
+   {method==='growth'&&<p>開始時にレートがある参加中の全員を母集団とし、同率は同順位とします。レートには対象種別以外も含め、終了時点までの変動を使います。</p>}
+   {method==='handicap'&&<p>期待勝率は 1 ÷ (1 + 10^((相手の開始時レート − 自分の開始時レート) / 400)) です。参加中の対戦相手がいない回は0点です。</p>}
  </>
  return <><h1>{l.name}</h1><p className="description">{l.description}</p><p>主催者 <a href={'https://atcoder.jp'+userPath(detail.owner)}>{detail.owner}</a> ／ {states[state]} ／ {visibility[l.visibility]} ／ 参加人数 {detail.participants}/{l.max_members}</p><p>{jst(l.start_at)} ～ {jst(l.end_at)}（JST）</p>
+ <p>集計方式　<strong>{methods[method]}</strong></p>
  {!data?rules:tab!=='rules'&&<p>対象 {l.types.join('・')} ／ 最低参加回数 {l.min_contest_count}回 ／ レート条件 {l.min_rating??'下限なし'} ～ {l.max_rating??'上限なし'}</p>}
  {data&&<p>成績の最終更新 {data.last_sync?jst(data.last_sync)+'（JST）':'未同期'}</p>}
  {q.message&&<p className="notice" role="status">{q.message}</p>}
@@ -47,13 +58,20 @@ export default async function LeaguePage({params,searchParams}:{params:Promise<{
  </details>}
  {!data?<p>順位表・成績・履歴は参加後に閲覧できます。</p>:<>
  <div className="tabs">{Object.entries(tabs).map(([key,label])=><Link key={key} aria-current={tab===key?'page':undefined} href={'?tab='+key+(invite?'&invite='+invite:'')}>{label}</Link>)}</div>
- {tab==='ranking'&&(!rows.length?<p>参加者はまだいません。</p>:<div className="scroll"><table><thead><tr><th>順位</th><th>AtCoderユーザー</th><th>平均パフォーマンス</th><th>参加回数 / 必要回数</th><th>参加状態</th>{data.contests.map(c=><th key={c.contest_slug}><a title={c.contest_name} href={'https://atcoder.jp/contests/'+c.contest_slug}>{c.contest_slug.toUpperCase()}</a></th>)}</tr></thead><tbody>{rows.map(r=>{
+ {tab==='ranking'&&(!rows.length?<p>参加者はまだいません。</p>:<div className="scroll"><table><thead><tr><th>順位</th><th>AtCoderユーザー</th><th>{methods[method]}</th>{needsBaseline(method)&&<th>開始時レート</th>}{method==='growth'&&<th>上位％の推移</th>}<th>参加回数 / 必要回数</th><th>参加状態</th>{data.contests.map(c=><th key={c.contest_slug}><a title={c.contest_name} href={'https://atcoder.jp/contests/'+c.contest_slug}>{c.contest_slug.toUpperCase()}</a></th>)}</tr></thead><tbody>{rows.map(r=>{
  const archived=final.get(r.user_id)
  const rank=archived?archived.final_rank:r.rank
- const average=archived?(archived.contest_count?archived.performance_sum/archived.contest_count:null):r.average
- return <tr key={r.user_id}><td>{rank??'—'}</td><td>{profileLink(r.username,r.rating)}</td><td style={{color:color(average)}}>{average?.toFixed(2)??'—'}</td><td>{archived?.contest_count??r.count}/{l.min_contest_count}</td><td>{r.status==='active'&&!rank?'参加回数不足':memberStates[r.status]}</td>{data.contests.map(c=>{const score=r.scores.get(c.contest_slug)?.performance??null;return <td key={c.contest_slug} style={{color:color(score)}}>{score??'—'}</td>})}</tr>
+ const score=archived?.score??r.score
+ const status=r.status!=='active'?memberStates[r.status]:needsBaseline(method)&&r.start_rating==null
+   ?r.start_rating===undefined?'レート未同期':'開始時レートなし':rank?'参加中':'参加回数不足'
+ return <tr key={r.user_id}><td>{rank??'—'}</td><td>{profileLink(r.username,r.rating)}</td>
+ <td style={{color:method==='average'||method==='top5'?color(score):undefined}}>{formatScore(method,score)}</td>
+ {needsBaseline(method)&&<td>{r.start_rating??'—'}</td>}
+ {method==='growth'&&<td>{r.startPercent===null?'—':r.startPercent.toFixed(2)+'% → '+r.endPercent!.toFixed(2)+'%'}</td>}
+ <td>{archived?.contest_count??r.count}/{l.min_contest_count}</td><td>{status}</td>{data.contests.map(c=>{const score=r.scores.get(c.contest_slug)?.performance??null;return <td key={c.contest_slug} style={{color:color(score)}}>{score??'—'}</td>})}</tr>
  })}</tbody></table></div>)}
- {tab==='trend'&&<ChartLoader members={data.members} performances={data.performances} contests={data.contests} history={data.history} minimum={l.min_contest_count}/>}
+ {admin&&tab==='compare'&&<Comparison detail={detail}/>}
+ {tab==='trend'&&<ChartLoader method={method} members={data.members} performances={data.performances} contests={data.contests} history={data.history} minimum={l.min_contest_count}/>}
  {tab==='scores'&&(!data.performances.length?<p>成績はまだありません。</p>:<div className="scroll"><table><thead><tr><th>ユーザー</th><th>コンテスト</th><th>パフォーマンス</th><th>コンテスト内順位</th><th>レート変動</th><th>開催開始（JST）</th></tr></thead><tbody>{data.performances.map(p=>{const m=members.get(p.user_id)!,c=contests.get(p.contest_slug)!;return <tr key={p.user_id+p.contest_slug}><td>{profileLink(m.username,m.rating)}</td><td><a href={'https://atcoder.jp/contests/'+c.contest_slug}>{c.contest_name}</a></td><td style={{color:color(p.performance)}}>{p.performance}</td><td>{p.contest_rank}</td><td>{p.old_rating} → {p.new_rating}</td><td>{jst(c.start_at)}</td></tr>})}</tbody></table></div>)}
  {tab==='rules'&&<><h2>競技ルール</h2>{rules}</>}
  {tab==='history'&&(!data.history.length?<p>履歴はありません。</p>:<div className="scroll"><table><thead><tr><th>日時（JST）</th><th>操作</th><th>対象</th><th>実行者</th><th>理由</th></tr></thead><tbody>{data.history.map(e=><tr key={e.id}><td>{jst(e.created_at)}</td><td>{{withdraw:'途中棄権',remove:'除名',rejoin:'再加入',add:'代理追加'}[e.action]}</td><td>{e.target}</td><td>{e.actor}</td><td>{e.reason??'—'}</td></tr>)}</tbody></table></div>)}

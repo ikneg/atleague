@@ -72,3 +72,14 @@ nav a { padding-block:9px; }
   nav { gap:6px; padding-inline:8px; font-size:13px; }
   .account-links { gap:8px; }
 }
+.scoring label { display:flex; align-items:flex-start; gap:8px; padding:7px 9px; margin:4px 0; border:1px solid #d8dee4; border-radius:4px; cursor:pointer; }
+.scoring label:has(:checked) { border-color:#075eae; background:#edf4fb; }
+.scoring input { margin-top:5px; }
+.scoring small { display:block; }
+.comparison tr > :first-child { position:sticky; left:0; background:#edf4fb; }
+.comparison td { text-align:right; font-variant-numeric:tabular-nums; }
+.comparison small { display:block; }
+.comparison .up { color:#166534; }
+.comparison .down { color:#ad351b; }
+.comparison caption { text-align:left; margin-bottom:6px; }
+.comparison td.selected { background:#edf4fb; }

@@ -1,3 +1,4 @@
+import {ratingTimeline} from '../_shared/ratings.ts'
 import { createClient } from 'npm:@supabase/supabase-js@2.90.0'
 import { load } from 'npm:cheerio@1.1.2'
 import { atcoder, classify, history, pause, userPath, type Contest } from '../_shared/atcoder.ts'
@@ -85,7 +86,8 @@ Deno.serve(async req => {
       }
     }
     const due = checked(await db.from('sync_queue').select('user_id,profiles!inner(atcoder_username,current_rating)').lte('due_at',observed).order('due_at').order('user_id').limit(30))
-    const windows = checked(await db.from('leagues').select('start_at,end_at,types').lte('start_at',observed).is('finalized_at',null))
+    const windows = checked(await db.from('leagues').select('start_at,end_at,types,scoring').lte('start_at',observed).is('finalized_at',null))
+    const needRatings = windows.some(l=>['growth','handicap','difference','penalty'].includes(l.scoring))
     const earliest = windows.reduce((min,l)=>Math.min(min,Date.parse(l.start_at)),Infinity)
     for (const job of due) {
       if (Date.now()-started>93000) break
@@ -104,6 +106,7 @@ Deno.serve(async req => {
         if (relevant.some(r=>classify(r.contest_name,r.contest_slug) && !cached.has(r.contest_slug))) throw Error('contest metadata unavailable')
         const latest = rows.reduce<(typeof rows)[number]|null>((a,b)=>!a||a.end_at<b.end_at?b:a,null)
         if (!latest && p.current_rating !== null && p.current_rating > 0) throw Error('missing Rated history')
+        if (needRatings) checked(await db.rpc('cache_ratings',{uid:job.user_id,timeline:ratingTimeline(rows),observed:readAt}))
         checked(await db.rpc('store_history',{uid:job.user_id,entries:relevant.filter(r=>cached.has(r.contest_slug)),
           rating:latest?.new_rating ?? p.current_rating,observed:readAt}))
         processed++
