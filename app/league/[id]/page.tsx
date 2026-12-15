@@ -77,6 +77,10 @@ export default async function LeaguePage({params,searchParams}:{params:Promise<{
  {tab==='rules'&&<><h2>競技ルール</h2>{rules}</>}
  {tab==='history'&&(!data.history.length?<p>履歴はありません。</p>:<div className="scroll"><table><thead><tr><th>日時（JST）</th><th>操作</th><th>対象</th><th>実行者</th><th>理由</th></tr></thead><tbody>{data.history.map(e=><tr key={e.id}><td>{jst(e.created_at)}</td><td>{{withdraw:'途中棄権',remove:'除名',rejoin:'再加入',add:'代理追加'}[e.action]}</td><td>{e.target}</td><td>{e.actor}</td><td>{e.reason??'—'}</td></tr>)}</tbody></table></div>)}
  {tab==='manage'&&<><h2>リーグ管理</h2>{state!=='finished'&&<form action={leagueAction}>{hidden('sync')}<SyncButton/></form>}{state==='upcoming'&&<><LeagueForm league={l}/><details><summary>リーグを削除</summary><form action={leagueAction}>{hidden('delete')}<p>リーグと参加記録を削除します。この操作は取り消せません。</p><button>削除を実行</button></form></details></>}
+ {state!=='upcoming'&&<form action={leagueAction} className="fields">{hidden('capacity')}
+   <label>定員（1〜100人）<input name="capacity" type="number" required min={Math.max(1,detail.participants)} max={100} defaultValue={l.max_members}/></label>
+   <button>定員を変更</button>
+ </form>}
  {open&&l.visibility!=='public'&&<><form action={leagueAction}>{hidden('invite')}<button>招待リンクを発行・再発行</button></form>{inviteCode&&<p><input readOnly aria-label="招待リンク" size={60} value={new URL('/league/'+id+'?invite='+inviteCode,appOrigin()).href}/></p>}</>}
  {open&&<><h2>競技者を代理追加</h2><form action={leagueAction} className="fields">{hidden('add')}<label>AtCoder ID<input name="username" autoComplete="off" required/></label><button>競技者を追加</button></form>
  <h2>参加者を除名</h2>{data.members.filter(m=>m.status!=='removed').map(m=><form className="fields" action={leagueAction} key={m.user_id}>{hidden('remove')}<input type="hidden" name="target" value={m.user_id}/><label>{m.username} の除名理由<input name="reason" required maxLength={1000}/></label><button>除名する</button></form>)}</>}

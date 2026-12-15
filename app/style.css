@@ -83,3 +83,7 @@ nav a { padding-block:9px; }
 .comparison .down { color:#ad351b; }
 .comparison caption { text-align:left; margin-bottom:6px; }
 .comparison td.selected { background:#edf4fb; }
+
+.chart-legend { display:flex; flex-wrap:wrap; gap:4px 14px; }
+.chart-legend label { display:inline-flex; align-items:center; gap:5px; cursor:pointer; }
+.chart-line-swatch { display:inline-block; width:18px; height:3px; border-radius:2px; vertical-align:middle; margin-inline-end:4px; flex:none; }

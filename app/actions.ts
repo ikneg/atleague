@@ -170,9 +170,21 @@ export async function leagueAction(form:FormData) {
   if (op!=='create'&&!uuid.test(lid)) redirect('/leagues')
   if (op==='sync') return syncLeaguePerformances(db(),me.id,lid)
   const params=new URLSearchParams()
-  if (['edit','add','remove','invite','delete'].includes(op)) params.set('tab','manage')
+  if (['edit','capacity','add','remove','invite','delete'].includes(op)) params.set('tab','manage')
   if (tokenShape.test(supplied)) params.set('invite',supplied)
   const path=op==='create'?'/leagues/new':'/league/'+lid+(params.size?'?'+params:'')
+  if (op==='capacity') {
+    const capacity=Number(val(form,'capacity'))
+    if (!Number.isInteger(capacity)||capacity<1||capacity>100) message(path,'定員は1〜100人で入力してください')
+    const {error}=await db().rpc('set_league_capacity',{uid:me.id,lid,capacity})
+    if (error?.message==='capacity') message(path,'定員は現在の参加人数以上にしてください')
+    if (error?.message==='forbidden') message(path,'定員を変更できるのは主催者だけです')
+    if (error) {
+      console.error('set_league_capacity failed',{code:error.code})
+      message(path,'定員を変更できませんでした')
+    }
+    message(path,'定員を変更しました')
+  }
   const token=op==='invite'?randomBytes(32).toString('base64url'):tokenShape.test(supplied)?supplied:null
   const payload={
     name:val(form,'name'),description:val(form,'description'),visibility:val(form,'visibility'),

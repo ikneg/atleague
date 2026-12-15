@@ -58,6 +58,32 @@ begin
  exception when raise_exception then
   if sqlerrm<>'league_locked' then raise; end if;
  end;
+ perform set_league_capacity(account_id,league_id,100);
+ assert (select max_members=100 from leagues where id=league_id);
+ begin
+  perform set_league_capacity(gen_random_uuid(),league_id,2);
+  raise exception 'unauthorized capacity update';
+ exception when raise_exception then
+  if sqlerrm<>'forbidden' then raise; end if;
+ end;
+ insert into profiles(atcoder_username) values ('CapacityGuest');
+ insert into league_members(league_id,user_id) select league_id,id from profiles where atcoder_username='CapacityGuest';
+ begin
+  perform set_league_capacity(account_id,league_id,1);
+  raise exception 'capacity below current participants';
+ exception when raise_exception then
+  if sqlerrm<>'capacity' then raise; end if;
+ end;
+ update leagues set finalized_at=now() where id=league_id;
+ perform set_league_capacity(account_id,league_id,2);
+ assert (select max_members=2 from leagues where id=league_id);
+ begin
+  update leagues set description='changed' where id=league_id;
+  raise exception 'changed finalized league rules';
+ exception when raise_exception then
+  if sqlerrm<>'league_locked' then raise; end if;
+ end;
+ assert not has_function_privilege('authenticated','public.set_league_capacity(uuid,uuid,integer)','EXECUTE');
  assert not has_function_privilege('authenticated','public.cache_ratings(uuid,jsonb,timestamptz)','EXECUTE');
 end $$;
 rollback;
