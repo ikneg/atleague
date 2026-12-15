@@ -13,10 +13,7 @@ export default async function Layout({children}:{children:ReactNode}) {
         <Link className="brand" href="/">AtLeague</Link>
         <Link href="/leagues">公開リーグ</Link>
         <div className="account-links">
-          {me?<Link href="/account">マイページ</Link>:<>
-            <Link href="/account">ログイン</Link>
-            <Link className="register-link" href="/account?mode=signup">新規登録</Link>
-          </>}
+          <Link className={me?undefined:'register-link'} href="/account">{me?'マイページ':'ログイン・新規登録'}</Link>
         </div>
       </nav>
     </header>

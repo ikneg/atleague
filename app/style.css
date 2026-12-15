@@ -60,9 +60,8 @@ nav a { padding-block:9px; }
 .register-link:hover { background:#fff; color:#153b60; text-decoration:none; }
 .access { max-width:440px; }
 .access .stack { gap:14px; margin-block:16px; }
-.access input,.access button { width:100%; min-height:42px; }
-.access .switch-mode { margin-top:20px; border-top:1px solid #d8dee4; padding-top:14px; }
-.access a,.hint a { text-decoration:underline; text-underline-offset:3px; }
+.access button { width:100%; min-height:42px; }
+.hint a { text-decoration:underline; text-underline-offset:3px; }
 @media (max-width:420px) {
   nav { padding-inline:10px; gap:10px; font-size:14px; }
   nav .brand { font-size:18px; }

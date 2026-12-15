@@ -19,7 +19,7 @@ export default async function Home() {
       <Link className="button primary" href="/leagues">公開リーグを探す</Link>
       <Link className="button" href="/leagues/new">リーグを作成</Link>
     </div>
-    {!me&&<p className="hint">公開リーグの順位表は誰でも見られます。参加・作成するには、<Link href="/account?mode=signup">新規登録</Link>後にAtCoder IDを連携してください。</p>}
+    {!me&&<p className="hint">公開リーグの順位表は誰でも見られます。参加・作成するには、<Link href="/account">Googleでログイン</Link>してAtCoder IDを連携してください。</p>}
     <h2>開催中の公開リーグ</h2>
     {running.length?<LeagueTable rows={running}/>:<p>現在開催中の公開リーグはありません。</p>}
     <h2>開催予定の公開リーグ</h2>

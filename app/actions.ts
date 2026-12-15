@@ -15,48 +15,26 @@ const tokenShape = /^[A-Za-z0-9_-]{43}$/
 const origin = () => new URL(process.env.NEXT_PUBLIC_APP_URL!).origin
 const message = (path:string, msg:string) => redirect(path+(path.includes('?')?'&':'?')+'message='+encodeURIComponent(msg))
 
-export async function accountAction(form:FormData) {
-  const supabase = await auth()
-  const mode = val(form,'mode'), email=val(form,'email'), password=val(form,'password')
+export async function googleLogin(form:FormData) {
   const next=leagueDestination(val(form,'next'))
-  const login=accountPath(next)
-  switch(mode) {
-    case 'signup':
-    case 'reset': {
-      const signup=mode==='signup'
-      const path=accountPath(next,mode)
-      if (signup && password.length<8) message(path,'パスワードは8文字以上にしてください')
-      const {error}=signup
-        ? await supabase.auth.signUp({email,password,options:{emailRedirectTo:origin()+'/auth/callback'}})
-        : await supabase.auth.resetPasswordForEmail(email,{redirectTo:origin()+'/auth/callback?recovery=1'})
-      if (error?.status===429 || error?.code==='over_email_send_rate_limit') {
-        message(path,'メール送信の上限に達しました。受信箱と迷惑メールを確認し、届いていない場合は時間をおいてお試しください。')
-      }
-      if (error) message(path,signup?'登録できませんでした。入力内容を確認して、もう一度お試しください。':'再設定メールを送信できませんでした。時間をおいてお試しください。')
-      if (signup) {
-        const jar=await cookies()
-        jar.set('atl-after-signup',next,{path:'/auth/callback',httpOnly:true,sameSite:'lax',
-          secure:process.env.NODE_ENV==='production',maxAge:next?3600:0})
-      }
-      redirect(accountPath(next,signup?'confirm':'reset-sent'))
-      break
-    }
-    case 'password':
-      if (!(await user()) || password.length<8 || (await supabase.auth.updateUser({password})).error)
-        message('/account?recovery=1','パスワードを更新できませんでした')
-      message('/account','パスワードを更新しました')
-      break
-    case 'logout':
-      await supabase.auth.signOut()
-      redirect('/')
-    case 'login': {
-      const {error}=await supabase.auth.signInWithPassword({email,password})
-      if (error?.code==='email_not_confirmed') message(login,'確認メールのリンクを開いて登録を完了してください。')
-      if (error) message(login,'ログインできませんでした。メールアドレスとパスワードを確認してください。')
-      redirect(login)
-    }
-    default: message('/account','操作を確認してください')
-  }
+  const supabase=await auth()
+  const {data,error}=await supabase.auth.signInWithOAuth({
+    provider:'google',
+    options:{redirectTo:origin()+'/auth/callback',skipBrowserRedirect:true}
+  })
+  if (error || !data.url) return message(accountPath(next),'Googleログインを開始できませんでした。もう一度お試しください。')
+  const jar=await cookies()
+  jar.set('atl-after-login',next,{
+    path:'/auth/callback',httpOnly:true,sameSite:'lax',
+    secure:process.env.NODE_ENV==='production',maxAge:next?600:0
+  })
+  redirect(data.url)
+}
+
+export async function logout() {
+  const {error}=await (await auth()).auth.signOut()
+  if (error) message('/account','ログアウトできませんでした。もう一度お試しください。')
+  redirect('/')
 }
 
 export async function issue(form:FormData) {

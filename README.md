@@ -15,13 +15,13 @@ supabase status
 npm run dev
 ```
 
-`supabase status` のAPI URL、anon key、service role keyを対応する環境変数に設定します。ブラウザーで `http://localhost:3000` を開きます。ローカルのメール確認と再設定は `supabase status` に表示されるメール受信画面から行います。
+`supabase status` のAPI URL、anon key、service role keyを対応する環境変数に設定します。ブラウザーで `http://localhost:3000` を開きます。ローカルのSupabaseでGoogle認証を試す場合は、Googleの承認済みリダイレクトURIに `http://127.0.0.1:54321/auth/v1/callback` を追加し、CLI用の環境変数 `SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID` と `SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET` を設定してから起動します。
 
 ## Supabase認証とVercel
 
 1. Supabaseプロジェクトを用意し、`supabase link --project-ref <ref>` で紐づけます。`supabase db push --remote --dry-run` で適用予定のマイグレーションを確認し、`supabase db push --remote` で適用します。CLIが `--remote` に対応していない場合は `--linked` を使います。`127.0.0.1:54322` への接続エラーが出た場合は、コマンドの接続先がローカルDBになっています。 [ローカルとホスト済みプロジェクトの指定](https://supabase.com/docs/guides/local-development/local-and-hosted-projects)
-2. Supabaseの Authentication で Email を有効にし、メール確認を有効にします。公開運用のメール確認とパスワード再設定にはSMTPを設定します。Supabaseの既定の送信機能はチームの検証用です。 [Supabase SMTP設定](https://supabase.com/docs/guides/auth/auth-smtp)
-3. Authentication → URL Configuration で Site URL を公開アプリのオリジンに設定し、許可リストに `https://<app>/auth/callback` と `https://<app>/auth/callback?recovery=1` を追加します。ローカルから同じプロジェクトを使う場合は `http://localhost:3000` の対応するURLも追加します。既定メールテンプレートのリンクはPKCEを開始したブラウザーで開きます。 [Supabaseのリダイレクト設定](https://supabase.com/docs/guides/auth/redirect-urls)
+2. Google Cloudでウェブアプリ用のOAuthクライアントを作成し、承認済みリダイレクトURIに `https://<project-ref>.supabase.co/auth/v1/callback` を登録します。SupabaseのAuthentication → ProvidersでGoogleを有効にしてクライアントIDとシークレットを保存します。新規登録を許可し、Googleでログインできることを確認してからEmailを無効にします。 [Google認証の設定](https://supabase.com/docs/guides/auth/social-sign-in/auth-google)
+3. Authentication → URL ConfigurationでSite URLを公開アプリのオリジンに設定し、Redirect URLsに `https://<app>/auth/callback` を追加します。ローカルから同じプロジェクトを使う場合は `http://localhost:3000/auth/callback` も追加します。
 4. Vercelにリポジトリを取り込み、Next.jsプリセットとNode.js 22または24を選択します。`.env.example` の4変数を登録し、`NEXT_PUBLIC_APP_URL` を公開オリジンに設定してデプロイします。Service Role Keyはサーバー専用変数です。 [VercelのNext.js設定](https://vercel.com/docs/frameworks/full-stack/nextjs)
 
 ## 同期とCron

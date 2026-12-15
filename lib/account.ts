@@ -6,9 +6,6 @@ export function leagueDestination(value:unknown) {
   return value==='/leagues/new'||leaguePath.test(value)?value:''
 }
 
-export function accountPath(next:string,mode='login') {
-  const params=new URLSearchParams()
-  if (mode!=='login') params.set('mode',mode)
-  if (next) params.set('next',next)
-  return params.size?'/account?'+params:'/account'
+export function accountPath(next:string) {
+  return next?'/account?'+new URLSearchParams({next}):'/account'
 }

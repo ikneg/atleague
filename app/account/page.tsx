@@ -1,47 +1,14 @@
 import {redirect} from 'next/navigation'
-import {accountPath,leagueDestination} from '../../lib/account'
+import {leagueDestination} from '../../lib/account'
 import Link from 'next/link'
 import {cookies} from 'next/headers'
-import {accountAction,issue,verify} from '../actions'
+import {googleLogin,logout,issue,verify} from '../actions'
 import {checked,db,user} from '../../lib/db'
 import {LeagueTable} from '../components'
 import {color,states,type LeagueRow} from '../../lib/model'
 import SubmitButton from './submit-button'
 
 export const dynamic='force-dynamic'
-
-function AccessForm({mode,next}: {mode:string;next:string}) {
-  const signup=mode==='signup'
-  const reset=mode==='reset'
-  return <>
-    {next&&!reset&&<p>{next==='/leagues/new'?'リーグの作成':'このリーグへの参加'}にはログインとAtCoder IDの連携が必要です。</p>}
-    {signup&&<p>AtLeague用のメールアドレスとパスワードを登録してください。確認メールを開くと、AtCoder IDの連携に進めます。</p>}
-    {reset&&<p>登録したメールアドレスに再設定用のリンクを送ります。</p>}
-    <form key={mode} action={accountAction} className="stack">
-      <input type="hidden" name="mode" value={mode}/>
-      <input type="hidden" name="next" value={next}/>
-      <label>メールアドレス<input name="email" type="email" required autoComplete="email"/></label>
-      {!reset&&<label>パスワード{signup&&'（8文字以上）'}
-        <input name="password" type="password" required minLength={signup?8:undefined} autoComplete={signup?'new-password':'current-password'}/>
-      </label>}
-      <SubmitButton label={reset?'再設定メールを送る':signup?'登録して確認メールを送る':'ログイン'}/>
-    </form>
-    {mode==='login'?<>
-      <Link href={accountPath(next,'reset')}>パスワードを忘れた方</Link>
-      <p className="switch-mode">初めての方は <Link href={accountPath(next,'signup')}>新規登録</Link></p>
-    </>:<p className="switch-mode">
-      {signup&&'すでに登録済みの方は '}<Link href={accountPath(next)}>{signup?'ログイン':'ログインに戻る'}</Link>
-    </p>}
-  </>
-}
-
-function PasswordForm() {
-  return <form action={accountAction} className="fields">
-    <input type="hidden" name="mode" value="password"/>
-    <label>新しいパスワード（8文字以上）<input name="password" type="password" autoComplete="new-password" minLength={8} required/></label>
-    <SubmitButton label="パスワードを更新"/>
-  </form>
-}
 
 function Verification({proof,next}: {proof?:string;next:string}) {
   return <>
@@ -88,31 +55,21 @@ function MyLeagues({leagues,page}: {leagues:LeagueRow[];page:number}) {
   </>
 }
 
-type Query={next?:string;message?:string;recovery?:string;page?:string;mode?:string}
+type Query={next?:string;message?:string;page?:string}
 export default async function Account({searchParams}:{searchParams:Promise<Query>}) {
   const [me,q,jar]=await Promise.all([user(),searchParams,cookies()])
   const next=leagueDestination(q.next)
   const notice=q.message&&<p role="status" className="notice">{q.message}</p>
-  if (!me && (q.mode==='confirm'||q.mode==='reset-sent')) {
-    const signup=q.mode==='confirm'
-    return <section className="access">
-      <h1>{signup?'確認メールを開いてください':'再設定メールをご確認ください'}</h1>
-      <p>{signup?'メール内のリンクをこのブラウザで開くと、AtCoder IDの連携に進めます。':'登録済みのアドレスに届くリンクをこのブラウザで開き、新しいパスワードを設定してください。'}</p>
-      <p className="hint">届かない場合は迷惑メールフォルダを確認し、時間をおいてから再度お試しください。</p>
-      <p><Link href={accountPath(next,signup?'signup':'reset')}>メールアドレスを入力し直す</Link></p>
-      <Link href={accountPath(next)}>ログインへ戻る</Link>
-    </section>
-  }
-  if (!me) {
-    const mode=q.mode==='signup'||q.mode==='reset'?q.mode:'login'
-    return <section className="access">
-      <h1>{mode==='signup'?'新規登録':mode==='reset'?'パスワード再設定':'ログイン'}</h1>
-      {notice}<AccessForm mode={mode} next={next}/>
-    </section>
-  }
-  if (q.recovery==='1') return <>
-    <h1>パスワード再設定</h1>{notice}<PasswordForm/><Link href="/account">マイページへ戻る</Link>
-  </>
+  if (!me) return <section className="access">
+    <h1>ログイン・新規登録</h1>
+    {notice}
+    <p>初めての方もGoogleアカウントで始められます。</p>
+    <form action={googleLogin} className="stack">
+      <input type="hidden" name="next" value={next}/>
+      <SubmitButton label="Googleでログイン"/>
+    </form>
+    <p className="hint">リーグの参加・作成には、ログイン後にAtCoder IDの連携が必要です。</p>
+  </section>
 
   const client=db()
   const mine=checked(await client.from('profiles').select('atcoder_username,current_rating').eq('auth_user_id',me.id).maybeSingle())
@@ -125,7 +82,6 @@ export default async function Account({searchParams}:{searchParams:Promise<Query
       <MyLeagues leagues={leagues} page={page}/>
     </>:<Verification next={next} proof={jar.get('atl-proof')?.value}/>}
     <h2>アカウント設定</h2>
-    <details><summary>パスワードを変更</summary><PasswordForm/></details>
-    <form action={accountAction}><button name="mode" value="logout">ログアウト</button></form>
+    <form action={logout}><button>ログアウト</button></form>
   </>
 }

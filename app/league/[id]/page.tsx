@@ -40,7 +40,6 @@ export default async function LeaguePage({params,searchParams}:{params:Promise<{
  {q.message&&<p className="notice" role="status">{q.message}</p>}
  {open&&detail.membership!=='active'&&detail.membership!=='removed'&&(me?<form action={leagueAction} className="fields">{hidden('join')}{l.visibility==='private'&&!detail.is_owner&&<label>参加パスワード<input name="password" type="password" required maxLength={72}/></label>}<button className="primary">参加する</button></form>:<div className="fields">
    <Link className="button primary" href={accountPath(destination)}>ログインして参加手続きへ</Link>
-   <Link href={accountPath(destination,'signup')}>初めての方は新規登録</Link>
  </div>)}
  {state==='running'&&detail.membership==='active'&&<details><summary>途中棄権する</summary>
    <p>棄権すると順位の集計対象から外れます。</p>
