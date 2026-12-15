@@ -8,17 +8,26 @@ declare
    {"user_id":"a","performance":1300,"contest_rank":1,"contest_slug":"abc0","is_rated":true},
    {"user_id":"b","performance":1500,"contest_rank":2,"contest_slug":"abc0","is_rated":true},
    {"user_id":"b","performance":3000,"contest_rank":1,"contest_slug":"abc1","is_rated":false}]}';
- method text; result jsonb;
+ method text; result jsonb; top12 jsonb;
 begin
- foreach method in array array['average','top5','exponential','points','growth','handicap','penalty','difference'] loop
+ assert abs(atcoder_top_percent(1250)-100*(11243-2224.0/2)/125246)<0.00000001;
+ assert abs(atcoder_top_percent(4000)-100*4.0/125246)<0.00000001;
+ foreach method in array array['average','top5','exponential','points','growth','handicap','penalty','difference','finalRating','exponentialTop12'] loop
   select r into result from jsonb_array_elements(score_league(snap,method,1)) r where r->>'user_id'='a';
   assert (result->>'contest_count')::int=1;
-  assert (result->>'final_rank')::int=case when method in ('average','top5','exponential') then 2 else 1 end;
+  assert (result->>'final_rank')::int=case when method in ('average','top5','exponential','exponentialTop12') then 2 else 1 end;
   assert abs((result->>'score')::numeric-case method when 'average' then 1300 when 'top5' then 1300
-   when 'growth' then 2 when 'points' then 2 when 'handicap' then 10.0/11 when 'penalty' then 0.05
+   when 'growth' then 11243.0/5986 when 'points' then 2 when 'handicap' then 10.0/11 when 'penalty' then 0.05
+   when 'finalRating' then 1500 when 'exponentialTop12' then 1000*power(2::numeric,1300/400.0)
    when 'difference' then 100 when 'exponential' then 118.9207115 end)<0.000001;
   assert not exists(select from jsonb_array_elements(score_league(snap,method,2)) r where r->>'final_rank' is not null);
  end loop;
+ select jsonb_set(snap,'{performances}',jsonb_agg(jsonb_build_object(
+   'user_id','a','performance',case when i=0 then 0 when i=12 then 800 else 400 end,
+   'contest_rank',1,'contest_slug','abc'||i,'is_rated',true))) into top12
+ from generate_series(0,12) i;
+ select r into result from jsonb_array_elements(score_league(top12,'exponentialTop12',13)) r where r->>'user_id'='a';
+ assert (result->>'contest_count')::int=13 and (result->>'score')::numeric=26000 and (result->>'final_rank')::int=1;
 end $$;
 rollback;
 
@@ -34,14 +43,15 @@ begin
  values(account_id,'ExampleScoring',now()) returning id into profile_id;
  league_id:=manage_league(account_id,null,'create',settings);
  assert (select scoring='penalty' from leagues where id=league_id);
- perform manage_league(account_id,league_id,'edit',settings||jsonb_build_object('start',now()-interval '1 hour','scoring','growth'));
+ perform manage_league(account_id,league_id,'edit',settings||jsonb_build_object('start',now()-interval '1 hour','scoring','finalRating'));
  perform manage_league(account_id,league_id,'join','{"rating":1500}');
  perform cache_ratings(profile_id,jsonb_build_array(
    jsonb_build_object('at',now()-interval '2 hours','rating',1100),
-   jsonb_build_object('at',now()-interval '30 minutes','rating',1200)),now());
+   jsonb_build_object('at',now()-interval '30 minutes','rating',1200),
+   jsonb_build_object('at',now()+interval '3 hours','rating',1400)),now());
  perform cache_ratings(profile_id,'[]',now()-interval '1 minute');
  m:=league_snapshot(league_id)->'members'->0;
- assert (m->>'start_rating')::int=1100 and m->'changes'->0->>'rating'='1200';
+ assert (m->>'start_rating')::int=1100 and m->'changes'->0->>'rating'='1200' and jsonb_array_length(m->'changes')=1;
  begin
   update leagues set scoring='average' where id=league_id;
   raise exception 'unexpected success';

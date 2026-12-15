@@ -1,3 +1,4 @@
+import {atcoderTopPercent} from './atcoder-percentile'
 import {needsBaseline,type Method} from './scoring'
 export const states: Record<string,string> = {running:'開催中',upcoming:'開催予定',pending:'集計確定待ち',finished:'終了済み'}
 export const memberStates: Record<string,string> = {active:'参加中',withdrawn:'途中棄権',removed:'除名'}
@@ -15,7 +16,7 @@ export type Audit = {id:number;action:string;target_user_id:string;actor:string;
 export type Detail = { league:League;owner:string;is_owner:boolean;participants:number;membership:string|null;state:string;data:null|{
   members:Member[];contests:Contest[];performances:Performance[];last_sync:string|null;
   history:Audit[];
-  ranks?:{user_id:string;final_rank:number|null;score?:number|null;performance_sum:number;contest_count:number}[]
+  ranks?:{user_id:string;final_rank:number|null;score?:number|null;growth_basis?:string|null;performance_sum:number;contest_count:number}[]
 } }
 export function rankings(members:Member[], performances:Performance[], contests:Contest[], minimum:number, method:Method='average') {
   const allowed = new Set(contests.map(c=>c.contest_slug))
@@ -48,14 +49,19 @@ export function rankings(members:Member[], performances:Performance[], contests:
     } else if (method==='top5') {
       const best=entries.map(p=>p.performance).sort((a,b)=>b-a).slice(0,5)
       r.score=best.reduce((sum,p)=>sum+p,0)/best.length
+    } else if (method==='finalRating') {
+      r.score=r.endRating??null
+    } else if (method==='exponentialTop12') {
+      const best=entries.map(p=>p.performance).sort((a,b)=>b-a).slice(0,12)
+      r.score=best.reduce((sum,p)=>sum+1000*2**(p/400),0)
     } else if (method==='exponential') {
       r.score=entries.reduce((sum,p)=>sum+100*2**((p.performance-1200)/400),0)/r.count
     } else if (method==='growth') {
       if (r.start_rating==null || r.endRating==null || r.status!=='active') r.score=null
       else {
-        const start=1+rated.filter(other=>other.start_rating!>r.start_rating!).length
-        const end=1+rated.filter(other=>other.endRating!>r.endRating!).length
-        r.score=start/end
+        const start=atcoderTopPercent(r.start_rating)
+        const end=atcoderTopPercent(r.endRating)
+        r.score=Math.round(start/end*1e9)/1e9
       }
     } else if (method==='points'||method==='handicap') {
       let total=0
@@ -77,7 +83,7 @@ export function rankings(members:Member[], performances:Performance[], contests:
       r.score=total
     }
     if (r.score===null) r.eligible=false
-    else if (method==='exponential'||method==='handicap') r.score=Math.round(r.score*1e9)/1e9
+    else if (method==='exponential'||method==='exponentialTop12'||method==='handicap') r.score=Math.round(r.score*1e9)/1e9
   }
   const compare = (a:typeof rows[number], b:typeof rows[number]) => {
     if (a.score===null || b.score===null) return Number(a.score===null)-Number(b.score===null)

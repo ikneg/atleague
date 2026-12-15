@@ -1,6 +1,7 @@
 'use client'
 
 import {useState} from 'react'
+import {atcoderTopPercent} from '../../../lib/atcoder-percentile'
 import {formatScore,methodKeys,methods,type Method} from '../../../lib/scoring'
 
 type Result={method:Method;rank:number|null;score:number|null;delta:number}
@@ -25,6 +26,9 @@ export default function ComparisonTable({rows,current}:{rows:Row[];current:Metho
           <strong>{rank?rank+'位':'—'}</strong>
           {delta!==0&&<span className={delta>0?'up':'down'}> {delta>0?'↑':'↓'}{Math.abs(delta)}</span>}
           <br/>{formatScore(method,score)}
+          {method==='growth'&&row.start!=null&&row.end!=null&&<small>
+            推定上位 {atcoderTopPercent(row.start).toPrecision(3)}% → {atcoderTopPercent(row.end).toPrecision(3)}%
+          </small>}
         </td>)}
     </tr>)}</tbody>
   </table></div>

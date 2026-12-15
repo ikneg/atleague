@@ -87,7 +87,7 @@ Deno.serve(async req => {
     }
     const due = checked(await db.from('sync_queue').select('user_id,profiles!inner(atcoder_username,current_rating)').lte('due_at',observed).order('due_at').order('user_id').limit(30))
     const windows = checked(await db.from('leagues').select('start_at,end_at,types,scoring').lte('start_at',observed).is('finalized_at',null))
-    const needRatings = windows.some(l=>['growth','handicap','difference','penalty'].includes(l.scoring))
+    const needRatings = windows.some(l=>['growth','handicap','difference','penalty','finalRating'].includes(l.scoring))
     const earliest = windows.reduce((min,l)=>Math.min(min,Date.parse(l.start_at)),Infinity)
     for (const job of due) {
       if (Date.now()-started>93000) break

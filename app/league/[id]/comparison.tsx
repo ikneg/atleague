@@ -46,10 +46,11 @@ export default async function Comparison({detail}:{detail:Detail}) {
   return <section>
     <h2>全方式の順位とスコア</h2>
     <p>試算のみです。矢印は「{methods[current.method]}」からの順位変動です。指数ペナルティは小さいほど上位です。</p>
-    {incomplete&&<p role="alert" className="notice">取得できないレート履歴があります。成長倍率とハンデ戦は暫定値です。時間をおいて再読み込みしてください。</p>}
+    {incomplete&&<p role="alert" className="notice">取得できないレート履歴があります。開始時レートが必要な方式には、履歴を取得できた参加者の試算を表示します。時間をおいて再読み込みしてください。</p>}
     <ComparisonTable rows={display} current={current.method}/>
     <p className="hint">最低参加回数は{league.min_contest_count}回。開始時レートが必要な方式では未レートの人に順位は付きません。レート履歴の取得結果は5分間キャッシュします。</p>
     <h3>計算方法</h3>
+    <p>成長倍率の上位％は<a href="https://atcoder.jp/users/tourist?graph=dist">AtCoder公式のレート分布</a>（2026年12月15日取得）を使った推定値です。</p>
     {columns.map(({method})=><p key={method}><b>{methods[method]}</b>　{descriptions[method]}</p>)}
   </section>
 }

@@ -1,4 +1,5 @@
 import {describe,it,expect} from 'vitest'
+import {atcoderTopPercent} from '../lib/atcoder-percentile'
 import {withRatings} from '../lib/comparison'
 import {rankings,type Member,type Contest,type Performance} from '../lib/model'
 import {methodKeys,type Method} from '../lib/scoring'
@@ -10,7 +11,7 @@ const member=(name:string,rating:number|null,end:number):Member=>({
   user_id:name,username:name,status:'active',rating:end,rating_at_join:999,joined_at:'2026-03-01',
   withdrawn_at:null,removed_at:null,start_rating:rating,changes:[{at:'2026-02-01',rating:end}]
 })
-const contests:Contest[]=Array.from({length:6},(_,i)=>({contest_slug:'abc'+i,contest_type:'ABC',
+const contests:Contest[]=Array.from({length:13},(_,i)=>({contest_slug:'abc'+i,contest_type:'ABC',
   contest_name:'ABC',start_at:'2026-01-01',end_at:'2026-02-01'}))
 const perf=(id:string,score:number,i=0,rank=1):Performance=>({user_id:id,performance:score,
   contest_slug:'abc'+i,is_rated:true,contest_rank:rank,old_rating:1000,new_rating:1000})
@@ -23,9 +24,24 @@ describe('方式別の集計',()=>{
     expect(rankings(members,entries,contests,6,'top5')[0]).toMatchObject({score:1200,count:6,rank:1})
     expect(rankings(members,[perf('a',1200),perf('a',1600,1)],contests,1,'exponential')[0].score).toBe(150)
   })
-  it('リーグ内上位100%から50%で2倍、逆は0.5倍',()=>{
-    expect(results('growth').map(r=>r.score)).toEqual([2,0.5])
+  it('成長倍率はAtCoder全体のレート分布を使い、リーグの参加者構成には依存しない',()=>{
+    const growth=results('growth')
+    expect(growth[0].score).toBeCloseTo(11243/5986,8)
+    expect(growth[1].score).toBeCloseTo(4906/7337,8)
+    expect(rankings([members[0]],scores,contests,1,'growth')[0].score).toBe(growth[0].score)
+    expect(atcoderTopPercent(1250)).toBeCloseTo(100*(11243-2224/2)/125246,10)
+    expect(atcoderTopPercent(4000)).toBeCloseTo(100*4/125246,10)
     expect(results('difference').map(r=>r.score)).toEqual([100,-100])
+  })
+  it('終了時レートで順位を付け、開始時に未レートでも終了時レートを使う',()=>{
+    const firstRated=member('a',null,1500)
+    expect(rankings([firstRated,members[1]],scores,contests,1,'finalRating').map(r=>r.score)).toEqual([1500,1400])
+    expect(rankings([{...firstRated,changes:[]}],scores,contests,1,'finalRating')[0].rank).toBeNull()
+  })
+  it('指数化Perfは高い方から12回の和を取り、参加回数は全対象回を数える',()=>{
+    const entries=[0,...Array<number>(11).fill(400),800].map((p,i)=>perf('a',p,i))
+    expect(rankings(members,entries,contests,13,'exponentialTop12')[0]).toMatchObject({score:26000,count:13,rank:1})
+    expect(rankings(members,[perf('a',800)],contests,1,'exponentialTop12')[0].score).toBe(4000)
   })
   it('対戦はコンテスト順位を使用し、格下の勝利を大きく評価する',()=>{
     expect(results('points').map(r=>r.score)).toEqual([2,1])

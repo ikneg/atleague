@@ -7,7 +7,7 @@ import { auth, checked, db, user, pendingVerification } from '../lib/db'
 import { proofHash } from '../lib/verification'
 import { profile } from '../lib/profile'
 import {ratingTimeline} from '../supabase/functions/_shared/ratings'
-import { methods,needsBaseline } from '../lib/scoring'
+import { methods,needsRatingHistory } from '../lib/scoring'
 import type { Detail } from '../lib/model'
 import { atcoder, history, pause, userPath, validUsername } from '../supabase/functions/_shared/atcoder'
 
@@ -109,7 +109,7 @@ async function cacheParticipantPerformances(client:ReturnType<typeof db>, league
   const {start_at,end_at,types}=window
   const start=Date.parse(start_at)
   const rated=history(JSON.parse(raw)).filter(row=>row.is_rated)
-  if (needsBaseline(window.scoring)) {
+  if (needsRatingHistory(window.scoring)) {
     checked(await client.rpc('cache_ratings',{uid:profile.id,timeline:ratingTimeline(rated),observed}))
   }
   const results=rated.filter(row=>Date.parse(row.end_at)>start)
@@ -148,7 +148,7 @@ async function syncLeaguePerformances(client:ReturnType<typeof db>, ownerId:stri
       const observed=new Date().toISOString()
       const raw=await atcoder(userPath(participant.username)+'/history/json')
       const rated=history(JSON.parse(raw)).filter(row=>row.is_rated)
-      if (needsBaseline(detail.league.scoring??'average')) {
+      if (needsRatingHistory(detail.league.scoring??'average')) {
         checked(await client.rpc('cache_ratings',{uid:participant.user_id,timeline:ratingTimeline(rated),observed}))
       }
       const entries=rated.filter(row=>contests.has(row.contest_slug))
