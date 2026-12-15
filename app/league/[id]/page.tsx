@@ -55,7 +55,7 @@ export default async function LeaguePage({params,searchParams}:{params:Promise<{
  </details>}
  {!data?<p>順位表・成績・履歴は参加後に閲覧できます。</p>:<>
  <div className="tabs">{Object.entries(tabs).map(([key,label])=><Link key={key} prefetch={key==='compare'?false:undefined} aria-current={tab===key?'page':undefined} href={'?tab='+key+(invite?'&invite='+invite:'')}>{label}</Link>)}</div>
- {tab==='ranking'&&(!rows.length?<p>参加者はまだいません。</p>:<div className="scroll"><table><thead><tr><th>順位</th><th>AtCoderユーザー</th><th>{methods[method]}</th>{needsBaseline(method)&&<th>開始時レート</th>}{method==='growth'&&<th>上位％の推移</th>}<th>参加回数 / 必要回数</th><th>参加状態</th>{data.contests.map(c=><th key={c.contest_slug}><a title={c.contest_name} href={'https://atcoder.jp/contests/'+c.contest_slug}>{c.contest_slug.toUpperCase()}</a></th>)}</tr></thead><tbody>{rows.map(r=>{
+ {tab==='ranking'&&(!rows.length?<p>参加者はまだいません。</p>:<div className="scroll"><table><thead><tr><th>順位</th><th>AtCoderユーザー</th><th>{methods[method]}</th>{needsBaseline(method)&&<th>{method==='growth'?'AtCoderレート（開始 → 現在・終了）':'開始時レート'}</th>}<th>参加回数 / 必要回数</th><th>参加状態</th>{data.contests.map(c=><th key={c.contest_slug}><a title={c.contest_name} href={'https://atcoder.jp/contests/'+c.contest_slug}>{c.contest_slug.toUpperCase()}</a></th>)}</tr></thead><tbody>{rows.map(r=>{
  const archived=final.get(r.user_id)
  const rank=archived?archived.final_rank:r.rank
  const score=archived?.score??r.score
@@ -63,8 +63,7 @@ export default async function LeaguePage({params,searchParams}:{params:Promise<{
    ?r.start_rating===undefined?'レート未同期':'開始時レートなし':rank?'参加中':'参加回数不足'
  return <tr key={r.user_id}><td>{rank??'—'}</td><td>{profileLink(r.username,r.rating)}</td>
  <td style={{color:method==='average'||method==='top5'?color(score):undefined}}>{formatScore(method,score)}</td>
- {needsBaseline(method)&&<td>{r.start_rating??'—'}</td>}
- {method==='growth'&&<td>{r.startPercent===null?'—':r.startPercent.toFixed(2)+'% → '+r.endPercent!.toFixed(2)+'%'}</td>}
+ {needsBaseline(method)&&<td>{r.start_rating??'—'}{method==='growth'&&<> → {r.endRating??'—'}</>}</td>}
  <td>{archived?.contest_count??r.count}/{l.min_contest_count}</td><td>{status}</td>{data.contests.map(c=>{const score=r.scores.get(c.contest_slug)?.performance??null;return <td key={c.contest_slug} style={{color:color(score)}}>{score??'—'}</td>})}</tr>
  })}</tbody></table></div>)}
  {tab==='compare'&&<Comparison detail={detail}/>}

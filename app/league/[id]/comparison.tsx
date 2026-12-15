@@ -40,7 +40,7 @@ export default async function Comparison({detail}:{detail:Detail}) {
     results:columns.map(({method,lookup})=>{
       const r=lookup.get(row.user_id)!
       const delta=row.rank&&r.rank?row.rank-r.rank:0
-      return {method,rank:r.rank,score:r.score,delta,startPercent:r.startPercent,endPercent:r.endPercent}
+      return {method,rank:r.rank,score:r.score,delta}
     })
   }))
   return <section>

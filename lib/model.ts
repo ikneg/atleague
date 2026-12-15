@@ -32,7 +32,7 @@ export function rankings(members:Member[], performances:Performance[], contests:
     const average=count?sum/count:null
     const endRating=m.changes?.at(-1)?.rating??m.start_rating
     return {...m,scores,sum,count,average,endRating,score:average,rank:null as number|null,
-      startPercent:null as number|null,endPercent:null as number|null,eligible:m.status==='active'&&count>=minimum}
+      eligible:m.status==='active'&&count>=minimum}
   })
   const active=rows.filter(r=>r.status==='active')
   const rated=active.filter(r=>r.start_rating!=null)
@@ -55,8 +55,6 @@ export function rankings(members:Member[], performances:Performance[], contests:
       else {
         const start=1+rated.filter(other=>other.start_rating!>r.start_rating!).length
         const end=1+rated.filter(other=>other.endRating!>r.endRating!).length
-        r.startPercent=100*start/rated.length
-        r.endPercent=100*end/rated.length
         r.score=start/end
       }
     } else if (method==='points'||method==='handicap') {
