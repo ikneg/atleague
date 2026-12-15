@@ -1,0 +1,4 @@
+[
+  {"IsRated":true,"Place":32,"OldRating":1025,"NewRating":1130,"Performance":1600,"InnerPerformance":1765,"ContestScreenName":"abc108.contest.atcoder.jp","ContestName":"AtCoder Beginner Contest 108","EndTime":"2018-09-01T22:40:00+09:00"},
+  {"IsRated":false,"Place":0,"OldRating":1130,"NewRating":1130,"Performance":0,"ContestScreenName":"arc110","ContestName":"AtCoder Regular Contest 110","EndTime":"2020-12-19T22:40:00+09:00"}
+]

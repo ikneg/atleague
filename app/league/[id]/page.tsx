@@ -1,0 +1,55 @@
+import {userPath} from '../../../supabase/functions/_shared/atcoder'
+import Link from 'next/link'
+import {notFound} from 'next/navigation'
+import {cookies} from 'next/headers'
+import {db,checked,user} from '../../../lib/db'
+import {color,jst,memberStates,rankings,states,visibility,type Detail} from '../../../lib/model'
+import {leagueAction} from '../../actions'
+import {LeagueForm} from '../../components'
+import ChartLoader from './chart-loader'
+import SyncButton from './sync-button'
+export const dynamic='force-dynamic'
+export const maxDuration=300
+export default async function LeaguePage({params,searchParams}:{params:Promise<{id:string}>;searchParams:Promise<{invite?:string;tab?:string;message?:string}>}) {
+ const [{id},q,me,jar]=await Promise.all([params,searchParams,user(),cookies()])
+ if(!/^[0-9a-f-]{36}$/i.test(id)) notFound()
+ const invite=/^[A-Za-z0-9_-]{43}$/.test(q.invite??'')?q.invite!:null
+ const detail=checked(await db().rpc('league_detail',{uid:me?.id??null,lid:id,token:invite})) as Detail|null
+ if(!detail) notFound()
+ const {league:l,data,state}=detail
+ const tabs:Record<string,string>={ranking:'順位表',trend:'順位推移',scores:'成績一覧',rules:'ルール',history:'履歴'}
+ if(detail.is_owner) tabs.manage='管理'
+ const tab=q.tab&&Object.hasOwn(tabs,q.tab)?q.tab:'ranking'
+ const open=state==='upcoming'||state==='running'
+ const hidden=(op:string)=><><input type="hidden" name="id" value={id}/><input type="hidden" name="op" value={op}/><input type="hidden" name="invite" value={invite??''}/></>
+ const rows=data&&tab==='ranking'?rankings(data.members,data.performances,data.contests,l.min_contest_count):[]
+ const members=new Map(data?.members.map(m=>[m.user_id,m]))
+ const contests=new Map(data?.contests.map(c=>[c.contest_slug,c]))
+ const final=new Map(data?.ranks?.map(r=>[r.user_id,r]))
+ const inviteCode=detail.is_owner?jar.get('atl-invite')?.value:undefined
+ const profileLink=(name:string,rating:number|null)=><a href={'https://atcoder.jp'+userPath(name)} style={{color:color(rating),textDecoration:'underline'}}>{name}</a>
+ const rules=<><p>対象 {l.types.join('・')} ／ 最低参加回数 {l.min_contest_count}回 ／ レート条件 {l.min_rating??'下限なし'} ～ {l.max_rating??'上限なし'}</p><p>コンテスト開始時刻が開催期間内のRated成績を集計します。平均パフォーマンスの降順で、同値の場合は同順位です。</p></>
+ return <><h1>{l.name}</h1><p className="description">{l.description}</p><p>主催者 <a href={'https://atcoder.jp'+userPath(detail.owner)}>{detail.owner}</a> ／ {states[state]} ／ {visibility[l.visibility]} ／ 参加人数 {detail.participants}/{l.max_members}</p><p>{jst(l.start_at)} ～ {jst(l.end_at)}（JST）</p>{rules}
+ {data&&<p>最終正常同期 {data.last_sync?jst(data.last_sync)+'（JST）':'—'}</p>}
+ {q.message&&<p className="notice" role="status">{q.message}</p>}
+ {open&&detail.membership!=='active'&&detail.membership!=='removed'&&(me?<form action={leagueAction} className="fields">{hidden('join')}{l.visibility==='private'&&!detail.is_owner&&<label>参加パスワード<input name="password" type="password" required maxLength={72}/></label>}<button className="primary">参加する</button></form>:<p><Link href="/account">ログイン・本人確認</Link>の後、リーグページから参加できます。</p>)}
+ {state==='running'&&detail.membership==='active'&&<form action={leagueAction}>{hidden('withdraw')}<button>途中棄権する</button></form>}
+ {!data?<p>順位表・成績・履歴は参加後に閲覧できます。</p>:<>
+ <div className="tabs">{Object.entries(tabs).map(([key,label])=><Link key={key} aria-current={tab===key?'page':undefined} href={'?tab='+key+(invite?'&invite='+invite:'')}>{label}</Link>)}</div>
+ {tab==='ranking'&&(!rows.length?<p>参加者はまだいません。</p>:<div className="scroll"><table><thead><tr><th>順位</th><th>AtCoderユーザー</th><th>平均Perf</th><th>参加回数</th><th>参加状態</th>{data.contests.map(c=><th key={c.contest_slug}><a title={c.contest_name} href={'https://atcoder.jp/contests/'+c.contest_slug}>{c.contest_slug.toUpperCase()}</a></th>)}</tr></thead><tbody>{rows.map(r=>{
+ const archived=final.get(r.user_id)
+ const rank=archived?archived.final_rank:r.rank
+ const average=archived?(archived.contest_count?archived.performance_sum/archived.contest_count:null):r.average
+ return <tr key={r.user_id}><td>{rank??'—'}</td><td>{profileLink(r.username,r.rating)}</td><td style={{color:color(average)}}>{average?.toFixed(2)??'—'}</td><td>{archived?.contest_count??r.count}/{l.min_contest_count}</td><td>{r.status==='active'&&!rank?'参加回数不足':memberStates[r.status]}</td>{data.contests.map(c=>{const score=r.scores.get(c.contest_slug)?.performance??null;return <td key={c.contest_slug} style={{color:color(score)}}>{score??'—'}</td>})}</tr>
+ })}</tbody></table></div>)}
+ {tab==='trend'&&<ChartLoader members={data.members} performances={data.performances} contests={data.contests} history={data.history} minimum={l.min_contest_count}/>}
+ {tab==='scores'&&(!data.performances.length?<p>成績はまだありません。</p>:<div className="scroll"><table><thead><tr><th>ユーザー</th><th>コンテスト</th><th>Perf</th><th>コンテスト内順位</th><th>レート変動</th><th>開催開始（JST）</th></tr></thead><tbody>{data.performances.map(p=>{const m=members.get(p.user_id)!,c=contests.get(p.contest_slug)!;return <tr key={p.user_id+p.contest_slug}><td>{profileLink(m.username,m.rating)}</td><td><a href={'https://atcoder.jp/contests/'+c.contest_slug}>{c.contest_name}</a></td><td style={{color:color(p.performance)}}>{p.performance}</td><td>{p.contest_rank}</td><td>{p.old_rating} → {p.new_rating}</td><td>{jst(c.start_at)}</td></tr>})}</tbody></table></div>)}
+ {tab==='rules'&&<><h2>競技ルール</h2>{rules}</>}
+ {tab==='history'&&(!data.history.length?<p>履歴はありません。</p>:<div className="scroll"><table><thead><tr><th>日時（JST）</th><th>操作</th><th>対象</th><th>実行者</th><th>理由</th></tr></thead><tbody>{data.history.map(e=><tr key={e.id}><td>{jst(e.created_at)}</td><td>{{withdraw:'途中棄権',remove:'除名',rejoin:'再加入',add:'代理追加'}[e.action]}</td><td>{e.target}</td><td>{e.actor}</td><td>{e.reason??'—'}</td></tr>)}</tbody></table></div>)}
+ {tab==='manage'&&<><h2>リーグ管理</h2>{state!=='finished'&&<form action={leagueAction}>{hidden('sync')}<SyncButton/></form>}{state==='upcoming'&&<><LeagueForm league={l}/><details><summary>リーグを削除</summary><form action={leagueAction}>{hidden('delete')}<button>削除を実行</button></form></details></>}
+ {open&&l.visibility!=='public'&&<><form action={leagueAction}>{hidden('invite')}<button>招待リンクを発行・再発行</button></form>{inviteCode&&<p><input readOnly aria-label="招待リンク" size={60} value={new URL('/league/'+id+'?invite='+inviteCode,process.env.NEXT_PUBLIC_APP_URL!).href}/></p>}</>}
+ {open&&<><h2>競技者を代理追加</h2><form action={leagueAction} className="fields">{hidden('add')}<label>AtCoder ID<input name="username" autoComplete="off" required/></label><button>競技者を追加</button></form>
+ <h2>参加者を除名</h2>{data.members.filter(m=>m.status!=='removed').map(m=><form className="fields" action={leagueAction} key={m.user_id}>{hidden('remove')}<input type="hidden" name="target" value={m.user_id}/><label>{m.username} の除名理由<input name="reason" required maxLength={1000}/></label><button>除名する</button></form>)}</>}
+ {!open&&<p>操作できる項目はありません。</p>}</>}
+ </>}</>
+}

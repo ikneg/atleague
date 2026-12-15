@@ -1,0 +1,33 @@
+@import "tailwindcss";
+:root { color-scheme: light; }
+body { background:white; color:#272b30; font: 15px/1.6 system-ui,sans-serif; }
+header { background: #25282c; color: #fff; }
+nav,main,footer { max-width: 1180px; margin: auto; padding: 0 18px; }
+nav { display:flex; align-items:center; gap:20px; min-height:52px; flex-wrap:wrap; }
+nav a { color:#f3f4f5; }
+.brand { font-size:21px; font-weight:700; }
+main { min-height:65vh; padding-top:20px; padding-bottom:32px; }
+footer { border-top:1px solid #ddd; padding-top:14px; padding-bottom:14px; color:#535b64; font-size:13px; }
+a { color:#075eae; }
+a:hover { text-decoration:underline; }
+h1 { font-size:27px; font-weight:650; margin-bottom:10px; }
+h2 { font-size:19px; font-weight:650; margin:20px 0 8px; }
+p { margin:8px 0; overflow-wrap:anywhere; }
+form { margin:8px 0; }
+form label { display:grid; gap:3px; }
+.fields { display:flex; flex-wrap:wrap; gap:10px 14px; align-items:end; }
+.stack { display:grid; gap:10px; max-width:620px; }
+input:not([type=checkbox]), textarea, select { background:#fff; border:1px solid #8e969e; border-radius:3px; padding:5px 7px; max-width:100%; }
+textarea { min-height:85px; }
+button,.button { background:#eef2f6; border:1px solid #9aa5b0; border-radius:3px; color:#153b60; padding:5px 10px; display:inline-block; cursor:pointer; width:fit-content; }
+.primary { background:#075eae; color:white; border-color:#075eae; }
+.scroll { overflow-x:auto; margin:8px 0 16px; }
+table { border-collapse:collapse; width:100%; white-space:nowrap; }
+th,td { padding:6px 9px; border-bottom:1px solid #d8dee4; text-align:left; }
+th { background:#edf0f3; }
+tbody tr:nth-child(even) { background:#f7f9fa; }
+.tabs { display:flex; gap:14px; flex-wrap:wrap; border-bottom:1px solid #d8dee4; margin:16px 0; padding-bottom:5px; }
+.tabs [aria-current] { font-weight:700; color:#24282c; border-bottom:2px solid #075eae; }
+.notice { border-left:3px solid #075eae; background:#edf4fb; padding:8px; }
+.description { white-space:pre-wrap; }
+fieldset label { display:inline-flex; align-items:center; margin-right:12px; }
